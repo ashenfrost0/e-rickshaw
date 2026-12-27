@@ -1,0 +1,1072 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>E-Rickshaw Autopilot Kit — System Design</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  --paper: #F6F7F9; --ink: #18202B; --muted: #5A6472; --rule: #D5DAE1; --rule-strong: #9AA3AE;
+  --green: #1E6B47; --green-tint: rgba(30,107,71,.10); --yellow: #E8B524; --red: #C0392B; --red-tint: rgba(192,57,43,.10);
+  --code-bg: #ECEFF3; --band: #E9ECF0;
+  --sans: "IBM Plex Sans", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --paper: #161C24; --ink: #E6EAF0; --muted: #9AA5B3; --rule: #2C3540; --rule-strong: #6B7684;
+    --green: #5CC08E; --green-tint: rgba(92,192,142,.14); --yellow: #F2C94C; --red: #E5675A; --red-tint: rgba(229,103,90,.14);
+    --code-bg: #1F2731; --band: #1F2731;
+  }
+}
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 400 16px/1.6 var(--sans); }
+main { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.15rem 4rem; }
+header.cover { padding: 1.5rem 0 1rem; border-bottom: 1px solid var(--rule); margin-bottom: 1.5rem; }
+h1 { font-size: clamp(1.9rem, 6vw, 2.7rem); line-height: 1.1; letter-spacing: -0.02em; margin: 0 0 .6rem; font-weight: 700; }
+.lede { font-size: 1.12rem; color: var(--muted); margin: 0 0 1rem; max-width: 34rem; }
+.meta { font-size: .88rem; color: var(--muted); margin: 0; }
+.route { width: 100%; height: auto; margin: .25rem 0 .75rem; }
+.route-base { fill: none; stroke: var(--rule); stroke-width: 2; }
+.route-crumbs { fill: none; stroke: var(--yellow); stroke-width: 8; stroke-linecap: round; stroke-dasharray: 0 22; }
+.route-start { fill: var(--green); }
+.route-car { fill: var(--green); }
+.route-l { fill: var(--muted); font: 500 19px var(--sans); }
+.toc { background: var(--band); border-radius: 10px; padding: .9rem 1.1rem; margin: 0 0 2rem; }
+.toc-h { font-size: .95rem; margin: 0 0 .4rem; border: 0; padding: 0; }
+.toc ul { margin: 0; padding-left: 1.1rem; columns: 2 12rem; column-gap: 1.5rem; }
+.toc li { margin: .15rem 0; break-inside: avoid; }
+h2 { font-size: 1.55rem; line-height: 1.2; letter-spacing: -0.01em; margin: 2.75rem 0 .9rem; padding-top: .9rem; border-top: 3px solid var(--green); scroll-margin-top: 1rem; }
+h3 { font-size: 1.12rem; line-height: 1.3; margin: 1.8rem 0 .5rem; }
+p { margin: .6rem 0; }
+ul, ol { padding-left: 1.35rem; margin: .5rem 0 .9rem; }
+li { margin: .28rem 0; }
+li > ul, li > ol { margin: .25rem 0 .35rem; }
+li::marker { color: var(--muted); }
+strong { font-weight: 600; }
+a { color: var(--green); text-underline-offset: 2px; }
+a:focus-visible { outline: 2px solid var(--yellow); outline-offset: 2px; border-radius: 2px; }
+code { font-family: var(--mono); font-size: .86em; background: var(--code-bg); padding: .08em .32em; border-radius: 4px; overflow-wrap: anywhere; }
+.scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+pre { background: var(--code-bg); border-left: 3px solid var(--yellow); border-radius: 6px; padding: .8rem 1rem; margin: .8rem 0 1rem; font: 400 .84rem/1.55 var(--mono); }
+pre code { background: none; padding: 0; font-size: inherit; overflow-wrap: normal; white-space: pre; }
+figure.diagram { margin: 1.2rem 0 1.4rem; }
+figure.diagram .scroll { border: 1px solid var(--rule); border-radius: 10px; background: var(--paper); }
+svg.arch { display: block; min-width: 640px; width: 100%; height: auto; font-family: var(--sans); }
+figcaption { font-size: .88rem; color: var(--muted); margin-top: .5rem; }
+.swipe { display: none; }
+@media (max-width: 700px) { .swipe { display: inline; } }
+.d-title { fill: var(--ink); font-size: 15px; font-weight: 600; }
+.d-t { fill: var(--ink); font-size: 13px; font-weight: 600; }
+.d-s { fill: var(--muted); font-size: 11.5px; }
+.d-s.d-ink { fill: var(--ink); }
+.d-box { fill: none; stroke: var(--rule-strong); stroke-width: 1.25; }
+.d-main { fill: var(--green-tint); stroke: var(--green); stroke-width: 2; }
+.d-crit { fill: var(--red-tint); stroke: var(--red); stroke-width: 2; }
+.d-band { fill: var(--band); stroke: var(--rule-strong); stroke-width: 1.25; }
+.d-line { fill: none; stroke: var(--rule-strong); stroke-width: 1.25; }
+.d-head { fill: var(--rule-strong); }
+footer { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid var(--rule); font-size: .88rem; color: var(--muted); }
+@media print {
+  :root { --paper: #fff; }
+  body { font-size: 11pt; }
+  .toc { break-after: page; }
+  h2 { break-before: page; }
+  pre, figure, li { break-inside: avoid; }
+  a { color: inherit; }
+}
+</style>
+</head>
+<body>
+<main>
+<header class="cover">
+<h1>E-Rickshaw Autopilot Kit</h1>
+<p class="lede">Drive the route once. The rickshaw repeats it by itself, slowing and stopping for anything in the way.</p>
+<svg class="route" viewBox="0 0 640 126" aria-hidden="true">
+<path class="route-base" d="M24 92 C 150 92, 170 28, 310 30 S 470 96, 616 58"/>
+<path class="route-crumbs" d="M24 92 C 150 92, 170 28, 310 30 S 470 96, 616 58"/>
+<circle class="route-start" cx="24" cy="92" r="7"/>
+<path class="route-car" d="M616 58 l-16 -10 l4 10 l-4 10 z" transform="rotate(-14 616 58)"/>
+<text class="route-l" x="24" y="118">recorded once by driving</text>
+<text class="route-l" x="616" y="92" text-anchor="end">repeated by itself</text>
+</svg>
+<p class="meta">System design, 30-day plan and test procedure, October 2026. The firmware ships as three separate .ino files.</p>
+</header>
+<nav class="toc" aria-label="Contents"><h2 class="toc-h">Contents</h2><ul><li><a href="#idea">The idea in plain words</a></li><li><a href="#readme">Read me first</a></li><li><a href="#plan">Exact 30-day plan</a></li><li><a href="#arch">System architecture</a></li><li><a href="#bom">Bill of materials</a></li><li><a href="#firmware">Firmware design</a></li><li><a href="#control">Control algorithms</a></li><li><a href="#perception">Perception options</a></li><li><a href="#safety">Safety and testing plan</a></li><li><a href="#upgrades">Upgrade path</a></li><li><a href="#pitch">Hackathon pitch</a></li></ul></nav>
+<h2 id="idea">The idea in plain words</h2>
+<ul>
+<li><strong>What it is:</strong> a bolt-on kit that lets an ordinary e-rickshaw drive a fixed route by itself, with a person in the driver's seat as a safety backup.</li>
+<li><strong>In one line:</strong> drive the route once; the rickshaw remembers it and repeats it, slowing and stopping for anything in the way.</li>
+</ul>
+<h3>Four small computers, one job each</h3>
+<ul>
+<li><strong>The navigator (ESP32-CAM):</strong> knows where the rickshaw is, which way to steer and how fast to go. It sees through a small camera and keeps the route in memory.</li>
+<li><strong>The safety co-driver (Arduino Nano #1):</strong> controls the accelerator and has its own eyes (ultrasonic sensors). It brakes by itself if something is too close, even if the navigator crashes.</li>
+<li><strong>The hands on the handlebar (Arduino Nano #2):</strong> turns the steering with one car wiper motor and pulls the brake with another.</li>
+<li><strong>The big red buttons (kill switches):</strong> one on the dashboard, one in a helper's hand. Either cuts power to the motor instantly, with no software involved.</li>
+</ul>
+<h3>How one lap works</h3>
+<ol>
+<li><strong>Record:</strong> a person drives the route once. Every 5 m the GPS drops a "breadcrumb" (a waypoint); the kit stores up to 250 of them.</li>
+<li><strong>Arm:</strong> the safety operator rolls forward a few metres, so the kit learns which way it is facing, then flips the ARM switch.</li>
+<li><strong>Every 20 milliseconds, the navigator:</strong><ul>
+<li>Works out where it is: GPS position, filled in by a motion sensor between GPS updates.</li>
+<li>Measures how far it is from the breadcrumb line and which way that line points.</li>
+<li>Picks a steering angle that pulls it back onto the line.</li>
+<li>Picks a speed: GO (6 km/h), SLOW (3 km/h) for turns or things ahead, or STOP.</li>
+<li>Sends one short message to both Nanos.</li>
+</ul>
+</li>
+<li><strong>The safety co-driver</strong> turns that speed into a smooth accelerator signal, and keeps checking the ultrasonic distance against how far it needs to stop.</li>
+<li><strong>The hands</strong> turn the handlebar to the commanded angle and set the brake on or off.</li>
+<li><strong>At the end of the route</strong> it stops and holds the brake.</li>
+</ol>
+<h3>When things go wrong</h3>
+<ul>
+<li><strong>Something ahead:</strong> slows from 3.5 m, stops before reaching it, waits until the path has been clear for 1.5 s, then continues.</li>
+<li><strong>The navigator crashes:</strong> both Nanos notice the silence within 0.3 s and brake to a stop.</li>
+<li><strong>A Nano crashes:</strong> the wiring itself (relay rest position, pull-down resistors) hands the throttle to the human and applies the brake.</li>
+<li><strong>GPS gets poor:</strong> it stops and waits for a good signal.</li>
+<li><strong>The human wants control:</strong> touch the accelerator or brake, turn the handlebar hard, or hit a kill switch.</li>
+</ul>
+<h3>Why it is cheap</h3>
+<ul>
+<li>Hobby parts instead of automotive sensors: ₹2,450 of electronics.</li>
+<li>Car wiper motors as actuators — strong, cheap and self-locking: ₹6,300 including mounts.</li>
+<li>A free speed sensor: the motor already has one inside, and the kit just listens to it.</li>
+</ul>
+<h3>What it cannot do yet</h3>
+<ul>
+<li>Drive in traffic: GPS is off by 2–5 m, and the sensors cannot tell a person from a pole.</li>
+<li>See reliably at night or in heavy rain.</li>
+<li>Run without a safety operator.</li>
+<li>These limits are why the demo happens on a closed course.</li>
+</ul>
+<h2 id="readme">Read me first</h2>
+<ul>
+<li><strong>Scope:</strong> full autopilot on a recorded route. The rickshaw steers, accelerates and brakes itself, on a closed course.</li>
+<li><strong>Cost:</strong> core kit ≈₹2,450 plus autopilot actuators ≈₹6,300, so ≈₹8,750 in total (see C8).</li>
+<li><strong>Time:</strong> a 30-day build-and-test plan with a go/no-go gate each week.</li>
+<li><strong>Still required on every run, no exceptions:</strong><ul>
+<li>A seated safety operator who does not steer or pedal unless something goes wrong.</li>
+<li>A wireless kill switch held by a second person.</li>
+<li>Private, closed ground.</li>
+</ul>
+</li>
+<li><strong>Not achievable this month on this hardware:</strong> autopilot in live city traffic.<ul>
+<li>GPS is accurate to 2–5 m, the camera cannot classify objects, and the ultrasonics reach about 4 m.</li>
+<li>That is enough for an empty course, not for a road with people and vehicles.</li>
+</ul>
+</li>
+<li><strong>Your four idea slots were empty:</strong><ul>
+<li>They arrived as template placeholders ("[Describe your idea #1 here…]"), so there was nothing to integrate.</li>
+<li>Extension points are marked <strong>[Hook: Idea #N]</strong> in this document and in the firmware.</li>
+</ul>
+</li>
+<li><strong>Legal:</strong> as far as I know, Indian motor-vehicle rules have no route for driverless operation on public roads, and altering a type-approved e-rickshaw's controls can affect registration and insurance.</li>
+</ul>
+<h3>Conflicts in the brief, and the smallest fix for each</h3>
+<ul>
+<li><strong>C1 · ESP32-CAM pin budget</strong><ul>
+<li>Brief: ESP32-CAM wired to 2 ultrasonics, IMU, GPS and the Nano (example pins GPIO5/18/19).</li>
+<li>Problem: with camera and PSRAM running, only GPIO 2, 4, 12, 13, 14, 15 plus UART0 are free. GPIO5/18/19 are camera data lines.</li>
+<li>Fix: ultrasonics move to the Nano; IMU on GPIO14/15, GPS on GPIO13, Nano link on UART0.</li>
+<li>Bonus: obstacle braking now survives an ESP32 crash.</li>
+</ul>
+</li>
+<li><strong>C2 · TinyYOLOv2 on the ESP32</strong><ul>
+<li>Problem: TinyYOLOv2 has about 15.9 M parameters (about 63 MB float, 16 MB int8); the board has 4 MB flash and 4 MB PSRAM.</li>
+<li>Fix: default to a free-space contour detector; the ML track uses Edge Impulse FOMO or the 96×96 person-detection model.</li>
+</ul>
+</li>
+<li><strong>C3 · Ultrasonic auto-brake under 1 m</strong><ul>
+<li>Problem: cutting throttle only coasts; from 10 km/h that takes tens of metres.</li>
+<li>Problem: even with about 1 m/s² of braking, 1 m suffices only below about 4 km/h.</li>
+<li>Fix: autopilot speed cap of 6 km/h; stop distance scales with speed (about 2.3 m at 6 km/h); your 1 m stays as the absolute floor.</li>
+<li>Fix: brake through the controller's brake line and a brake actuator, and measure real deceleration.</li>
+</ul>
+</li>
+<li><strong>C4 · E-stop as an Arduino digital input</strong><ul>
+<li>Problem: an E-stop read by software fails exactly when the software fails.</li>
+<li>Fix: mushroom E-stop and wireless kill relay hardwired in series in the controller's key line; the Nano only senses that line.</li>
+</ul>
+</li>
+<li><strong>C5 · 48 V → 5 V DC-DC</strong><ul>
+<li>Problem: common LM2596 modules accept 40 V maximum; a "48 V" pack charges to 54–59 V.</li>
+<li>Fix: a 60–80 V-input buck to 12 V, then a 12 → 5 V buck.</li>
+</ul>
+</li>
+<li><strong>C6 · GPS + IMU as the speed source for PID</strong><ul>
+<li>Problem: at 1–2 m/s, NEO-6M speed noise is a large fraction of the signal and the accelerometer drifts.</li>
+<li>Fix: keep the GPS + IMU 1D Kalman filter as specified, and add a free tap on one motor Hall sensor as the primary speed input.</li>
+</ul>
+</li>
+<li><strong>C7 · STOP / SLOW / GO as the only command</strong><ul>
+<li>Problem: a PID loop needs a numeric setpoint and a speed measurement at the actuator.</li>
+<li>Fix: keep the three commands; each packet also carries a target speed, the fused speed estimate and the steering angle.</li>
+</ul>
+</li>
+<li><strong>C8 · Complete autopilot, ₹2,500 and one month</strong><ul>
+<li>Problem: steering and braking need motors, a second controller and mounts; ₹2,500 covers sensing and throttle only.</li>
+<li>Problem: GPS-only position (2–5 m) limits self-steering to wide, empty ground.</li>
+<li>Problem: driverless running on public roads is not permitted, and this sensor set cannot handle mixed traffic.</li>
+<li>Fix: a steering-and-brake node (second Nano, two wiper motors, two BTS7960 drivers) for about ₹6,300 more.</li>
+<li>Fix: closed course, NEO-M8N GPS, a 5 m route corridor and a 6 km/h cap.</li>
+<li>Fix: seated safety operator plus a wireless kill switch on every run.</li>
+</ul>
+</li>
+</ul>
+<h2 id="plan">Exact 30-day plan</h2>
+<ul>
+<li>Four weeks, each ending in a go/no-go gate. If a gate slips, cut scope, never safety.</li>
+</ul>
+<h3>Before day 1</h3>
+<ul>
+<li><strong>Rickshaw:</strong> a working one, borrowed or rented for the month, with written permission to modify it.</li>
+<li><strong>Ground:</strong> a closed lot of at least 60 × 30 m, booked from day 8 (parking lot or college ground).</li>
+<li><strong>Team of 2–3:</strong><ul>
+<li>E — electronics and wiring.</li>
+<li>M — mechanical: mounts, chain, brake crank.</li>
+<li>S — software and test lead; keeps the test log.</li>
+</ul>
+</li>
+<li><strong>Tools:</strong> laptop with Arduino IDE, multimeter, soldering iron, drill, spanners, cable ties, tape measure, 4 cones, a cardboard box about 1 m tall.</li>
+<li><strong>Rule:</strong> no ground run without the pre-run checklist at the end of this section.</li>
+</ul>
+<h3>Week 1 · Build</h3>
+<ul>
+<li><strong>Day 1 — buy parts, map the rickshaw</strong><ul>
+<li>All: order or buy every BOM item, core kit and autopilot add-ons.</li>
+<li>E: find the controller's throttle wires (5 V, signal, ground), brake wire type (low or high), key line and hall connector; photograph and label them.</li>
+<li>S: install Arduino IDE, esp32 2.0.17, TinyGPSPlus and AltSoftSerial; compile all three sketches.</li>
+<li>Done when: parts ordered and controller wiring mapped.</li>
+</ul>
+</li>
+<li><strong>Day 2 — bench: both Nanos</strong><ul>
+<li>S: flash both Nanos with Optiboot; confirm the watchdog resets cleanly.</li>
+<li>E: wire ultrasonics, ARM switch, buzzer, relay and RC filter on perfboard.</li>
+<li>Done when: USB debug shows front/rear distances and switch states; the steering node prints raw ADC values.</li>
+</ul>
+</li>
+<li><strong>Day 3 — bench: ESP32-CAM</strong><ul>
+<li>S: set the AP and OTA passwords, flash, open <code>192.168.4.1</code>.</li>
+<li>E: wire IMU, GPS (antenna near a window), the link to both Nanos, and the 12 V → 5 V power chain.</li>
+<li>Done when: the page shows a GPS fix, heading changes as the board turns, Nano alive, camera view.</li>
+</ul>
+</li>
+<li><strong>Day 4 — install electronics, source mechanics</strong><ul>
+<li>E: mount the enclosure; fused power tap; throttle relay and pedal tap; key-line opto; mushroom E-stop and wireless kill in the key line.</li>
+<li>M: buy wiper motors, sprockets, chain and steel angle; measure the steering column and brake linkage; sketch both mounts.</li>
+<li>Done when: the pedal still drives the rickshaw normally with the kit powered but not armed.</li>
+</ul>
+</li>
+<li><strong>Day 5 — fabricate</strong><ul>
+<li>M: weld the steering-motor bracket; fit chain, slip clutch and master link; mount the angle sensor.</li>
+<li>M: build the brake crank and its pot.</li>
+<li>E: Hall tap, controller brake-line opto, brake-light opto; BTS7960 wiring with pull-downs and the 15 A fuse.</li>
+<li>Done when: both motors move their mechanisms from a 12 V test lead.</li>
+</ul>
+</li>
+<li><strong>Day 6 — T0 and T1, drive wheels lifted</strong><ul>
+<li>Both kill switches cut the controller; the page shows FAULT.</li>
+<li>Relay handover with no jump; pulling the ESP32 TX wire brakes within 0.3 s.</li>
+<li>Measure <code>V_START</code>.</li>
+</ul>
+</li>
+<li><strong>Day 7 — T1b, front wheel lifted · Gate 1</strong><ul>
+<li>Calibrate steering center, scale and sign, and both brake positions; re-flash.</li>
+<li>Tune the steering loop on ±10° steps.</li>
+<li>Fault tests: sensor wire off, wheel held, safety-Nano power pulled.</li>
+<li><strong>Gate 1:</strong> steering within ±2°; the brake stops a spinning wheel in under 1 s.</li>
+</ul>
+</li>
+</ul>
+<h3>Week 2 · Speed and braking (operator steers)</h3>
+<ul>
+<li>Settings: ESP32 <code>AUTOPILOT 0</code>, steering node <code>STEERING_ENABLED 0</code>, chain off.</li>
+<li><strong>Day 8 — ground calibrations:</strong> camera markers at 2, 3, 5 and 8 m; IMU axis signs; <code>PULSES_PER_M</code> from a 30 s steady run.</li>
+<li><strong>Day 9 — speed model:</strong> measure K and τ; set <code>K_FF</code>, <code>KP</code>, <code>KI</code>; T2 at SLOW.</li>
+<li><strong>Day 10 — T2 at GO:</strong> hold 6 km/h ±0.2 m/s; set <code>V_MAX_AUTO</code>; check the overspeed stop on a slope.</li>
+<li><strong>Day 11 — T3 braking:</strong> 5 measured stops from 6 km/h; compute <code>A_BRAKE</code> and <code>T_LAT</code>; re-flash both boards.</li>
+<li><strong>Day 12 — T4 at 3 m and 2 m:</strong> 10 runs each, clearance recorded every time.</li>
+<li><strong>Day 13 — T4 at 1 m and with the ESP32 unplugged:</strong> 10 runs each; confirm the camera SLOW triggers on the box.</li>
+<li><strong>Day 14 — fix day · Gate 2</strong><ul>
+<li><strong>Gate 2:</strong> 10/10 stops at every distance; braking of at least 0.5 m/s².</li>
+</ul>
+</li>
+</ul>
+<h3>Week 3 · Self-steering</h3>
+<ul>
+<li>Settings: ESP32 <code>AUTOPILOT 1</code>, steering node <code>STEERING_ENABLED 1</code>, chain on.</li>
+<li><strong>Day 15 — steering on the ground:</strong> steering steps while rolling at 3 km/h; re-tune <code>KP_S</code> and <code>KI_S</code> for tyre load; record a 50 m straight route.</li>
+<li><strong>Day 16 — T5a straight:</strong> 10 autopilot runs at SLOW; tune <code>K_STANLEY</code> until a 2 m offset corrects within 10 m.</li>
+<li><strong>Day 17 — record the loop:</strong> drive the course with one gentle curve (radius 10 m or more); T5b at SLOW.</li>
+<li><strong>Day 18 — full loop at GO:</strong> SLOW before the turn; cross-track error under 3 m.</li>
+<li><strong>Day 19 — obstacles on the loop:</strong> repeat T4 on the route.</li>
+<li><strong>Day 20 — T6 and T7 with actuators:</strong> kill switches at 6 km/h; pedal, brake and handlebar overrides.</li>
+<li><strong>Day 21 — T8 geofence · Gate 3</strong><ul>
+<li><strong>Gate 3:</strong> 5 consecutive full loops, error under 3 m, no intervention.</li>
+</ul>
+</li>
+</ul>
+<h3>Week 4 · Prove and demo</h3>
+<ul>
+<li><strong>Day 22 — T9 part 1:</strong> unplug GPS, front ultrasonic, Hall tap and IMU; each gives its listed response.</li>
+<li><strong>Day 23 — T9 part 2:</strong> unplug the ESP32 TX wire, camera ribbon, steering sensor, brake pot and steering-node power.</li>
+<li><strong>Days 24–25 — reliability:</strong> 20 or more logged loops; fix anything that happens twice.</li>
+<li><strong>Day 26 — finish:</strong> tidy and label the wiring, seal the enclosure, laminate the pre-run checklist.</li>
+<li><strong>Day 27 — story:</strong> pitch slides and a 2-minute video from the best logged runs.</li>
+<li><strong>Day 28 — rehearsal:</strong> the 4-step demo, 5 times, with someone playing the judges.</li>
+<li><strong>Day 29 — freeze:</strong> final firmware saved; spares box (Nano, ESP32-CAM, fuses, chain link, charged battery).</li>
+<li><strong>Day 30 — buffer.</strong></li>
+</ul>
+<h3>If a gate fails</h3>
+<ul>
+<li>Gate 1 late: keep building; no ground tests until the actuators pass.</li>
+<li>Gate 2 late: drop camera tuning; ultrasonic stopping is enough.</li>
+<li>Gate 3 late: demo the straight-line route only.</li>
+<li>Never cut: kill switches, the seated operator, T3 and T4.</li>
+</ul>
+<h3>Pre-run checklist (every run)</h3>
+<ol>
+<li>Battery charged, tyres fine, course clear and marshalled.</li>
+<li>Both kill switches tested: each one stops the motor.</li>
+<li>ARM off; operator seated, foot over the brake.</li>
+<li>Phone shows GPS good, heading known, camera above 2 fps, Nano alive, no fault.</li>
+<li>Helper holds the wireless kill with line of sight.</li>
+<li>Say "arming" out loud, flip ARM, watch the first 5 m.</li>
+<li>After the run: ARM off, save the event log, note anything odd.</li>
+</ol>
+<h2 id="arch">System architecture</h2>
+<ul>
+<li>Four controllers; each safety layer can stop the vehicle without the one above it.<ul>
+<li><strong>L2 · ESP32-CAM:</strong> plans the route, speed and steering angle.</li>
+<li><strong>L1 · safety Nano:</strong> owns the throttle, the hard stop and the brake request.</li>
+<li><strong>L1b · steering node (second Nano):</strong> moves the steering and the brake actuator, and reports its own health.</li>
+<li><strong>L0 · kill switches:</strong> mushroom E-stop and wireless relay, both cutting the controller in hardware.</li>
+</ul>
+</li>
+</ul>
+<figure class="diagram"><div class="scroll"><svg class="arch" viewBox="0 0 760 744" role="img" aria-labelledby="arch-title"><title id="arch-title">Hardware architecture: the safety Nano and hardwired kill switches stop the rickshaw without the ESP32</title><defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="d-head" d="M0 0L10 5L0 10z"/></marker></defs><text class="d-title" x="24" y="34">The safety Nano and hardwired kill switches stop the rickshaw without the ESP32</text><rect class="d-band" x="24" y="52" width="712" height="40" rx="8"/><text class="d-s d-ink" x="380" y="76" text-anchor="middle">Power: 48 V pack → fuses → 5 V rail for the electronics, 12 V rail for the actuators</text><path class="d-line" d="M234 140H290" marker-start="url(#arr)" marker-end="url(#arr)"/><path class="d-line" d="M234 284H290" marker-start="url(#arr)" marker-end="url(#arr)"/><path class="d-line" d="M385 312V360" marker-start="url(#arr)" marker-end="url(#arr)"/><path class="d-line" d="M234 548H290" marker-start="url(#arr)" marker-end="url(#arr)"/><path class="d-line" d="M234 212H290" marker-end="url(#arr)"/><path class="d-line" d="M234 388H290" marker-end="url(#arr)"/><path class="d-line" d="M234 468H290" marker-end="url(#arr)"/><path class="d-line" d="M536 564H480" marker-end="url(#arr)"/><path class="d-line" d="M480 404H536" marker-end="url(#arr)"/><path class="d-line" d="M480 492H536" marker-end="url(#arr)"/><path class="d-line" d="M624 312V376" marker-end="url(#arr)"/><path class="d-line" d="M624 432V464" marker-end="url(#arr)"/><path class="d-line" d="M624 520V552" marker-end="url(#arr)"/><path class="d-line" d="M712 156H736V492H712" marker-end="url(#arr)"/><path class="d-line" d="M129 624V664" marker-end="url(#arr)"/><path class="d-line" d="M234 600H385V664" marker-end="url(#arr)"/><rect class="d-box" x="24" y="112" width="210" height="56" rx="8"/><text class="d-t" x="129" y="136" text-anchor="middle">Phone on dashboard</text><text class="d-s" x="129" y="152" text-anchor="middle">telemetry, route, remote STOP</text><rect class="d-box" x="24" y="184" width="210" height="56" rx="8"/><text class="d-t" x="129" y="208" text-anchor="middle">MPU6050 IMU</text><text class="d-s" x="129" y="224" text-anchor="middle">I2C · GPIO14 SDA, GPIO15 SCL</text><rect class="d-box" x="24" y="256" width="210" height="56" rx="8"/><text class="d-t" x="129" y="280" text-anchor="middle">NEO-6M / M8N GPS</text><text class="d-s" x="129" y="296" text-anchor="middle">UART2 · GPIO13 RX, GPIO2 TX</text><rect class="d-box" x="290" y="112" width="190" height="200" rx="8"/><text class="d-t" x="385" y="176" text-anchor="middle">ESP32-CAM · L2 planner</text><text class="d-s" x="385" y="192" text-anchor="middle">OV2640 free-space detector</text><text class="d-s" x="385" y="208" text-anchor="middle">GPS + IMU Kalman fusion</text><text class="d-s" x="385" y="224" text-anchor="middle">route + steering angle</text><text class="d-s" x="385" y="240" text-anchor="middle">STOP / SLOW / GO decision</text><text class="d-s" x="385" y="256" text-anchor="middle">WiFi telemetry, OTA</text><rect class="d-box" x="24" y="360" width="210" height="56" rx="8"/><text class="d-t" x="129" y="384" text-anchor="middle">HC-SR04 front + rear</text><text class="d-s" x="129" y="400" text-anchor="middle">TRIG/ECHO D4/D5, D6/D7</text><rect class="d-box" x="24" y="432" width="210" height="72" rx="8"/><text class="d-t" x="129" y="456" text-anchor="middle">Operator inputs</text><text class="d-s" x="129" y="472" text-anchor="middle">pedal A0 · brake pedal A4</text><text class="d-s" x="129" y="488" text-anchor="middle">ARM switch A3</text><rect class="d-box" x="24" y="520" width="210" height="104" rx="8"/><text class="d-t" x="129" y="544" text-anchor="middle">Steering node · L1b</text><text class="d-s" x="129" y="560" text-anchor="middle">2nd Nano, hears the $C frames</text><text class="d-s" x="129" y="576" text-anchor="middle">steering angle loop 100 Hz</text><text class="d-s" x="129" y="592" text-anchor="middle">brake actuator on/off</text><text class="d-s" x="129" y="608" text-anchor="middle">faults → STEER_OK low</text><rect class="d-main" x="290" y="360" width="190" height="216" rx="8"/><text class="d-t" x="385" y="432" text-anchor="middle">Nano · L1 safety</text><text class="d-s d-ink" x="385" y="448" text-anchor="middle">speed PID → throttle PWM</text><text class="d-s d-ink" x="385" y="464" text-anchor="middle">hard stop, speed-scaled</text><text class="d-s d-ink" x="385" y="480" text-anchor="middle">override + link timeout</text><text class="d-s d-ink" x="385" y="496" text-anchor="middle">relay D11 · brake D10/D12</text><text class="d-s d-ink" x="385" y="512" text-anchor="middle">hardware watchdog 250 ms</text><rect class="d-crit" x="536" y="112" width="176" height="88" rx="8"/><text class="d-t" x="624" y="136" text-anchor="middle">Kill switches · L0</text><text class="d-s d-ink" x="624" y="152" text-anchor="middle">mushroom + RF relay</text><text class="d-s d-ink" x="624" y="168" text-anchor="middle">in series in key line</text><text class="d-s d-ink" x="624" y="184" text-anchor="middle">key line sensed at A2</text><rect class="d-box" x="536" y="256" width="176" height="56" rx="8"/><text class="d-t" x="624" y="280" text-anchor="middle">Operator pedal</text><text class="d-s" x="624" y="296" text-anchor="middle">hall sensor, 0.8–4.2 V</text><rect class="d-box" x="536" y="376" width="176" height="56" rx="8"/><text class="d-t" x="624" y="400" text-anchor="middle">Throttle relay</text><text class="d-s" x="624" y="416" text-anchor="middle">rest = pedal, on = Nano</text><rect class="d-box" x="536" y="464" width="176" height="56" rx="8"/><text class="d-t" x="624" y="488" text-anchor="middle">BLDC controller</text><text class="d-s" x="624" y="504" text-anchor="middle">throttle, brake, key in</text><rect class="d-box" x="536" y="552" width="176" height="56" rx="8"/><text class="d-t" x="624" y="576" text-anchor="middle">Motor + differential</text><text class="d-s" x="624" y="592" text-anchor="middle">Hall A → Nano D2</text><rect class="d-box" x="24" y="664" width="210" height="56" rx="8"/><text class="d-t" x="129" y="688" text-anchor="middle">Steering motor</text><text class="d-s" x="129" y="704" text-anchor="middle">wiper motor + slip clutch</text><rect class="d-box" x="290" y="664" width="190" height="56" rx="8"/><text class="d-t" x="385" y="688" text-anchor="middle">Brake actuator</text><text class="d-s" x="385" y="704" text-anchor="middle">wiper motor + crank</text><text class="d-s" x="393" y="340" text-anchor="start">UART0 ↔ D8/D9 · 38400</text><text class="d-s" x="508" y="396" text-anchor="middle">PWM</text><text class="d-s" x="508" y="484" text-anchor="middle">brake</text><text class="d-s" x="508" y="556" text-anchor="middle">Hall A</text><text class="d-s" x="262" y="540" text-anchor="middle">D10/A6</text><text class="d-s" x="632" y="348" text-anchor="start">signal (NC)</text><text class="d-s" x="632" y="452" text-anchor="start">throttle</text><text class="d-s" x="632" y="541" text-anchor="start">phases</text></svg></div><figcaption>Hardware architecture. Each layer can stop the rickshaw without the layer above it.<span class="swipe"> Swipe sideways to see the whole diagram.</span></figcaption></figure>
+<ul>
+<li>The relay's resting contact connects the operator's own pedal.</li>
+<li>A Nano reset, brown-out or crash therefore hands the throttle back to the operator.</li>
+</ul>
+<h3>Safety layers</h3>
+<ul>
+<li><strong>L0 · hardware</strong><ul>
+<li>Parts: mushroom E-stop and wireless kill relay in series in the controller key line; throttle relay resting on the operator's pedal.</li>
+<li>Stops the vehicle when: either kill switch opens, or the kit loses power.</li>
+<li>Still works if: all firmware has failed.</li>
+</ul>
+</li>
+<li><strong>L1 · safety Nano</strong><ul>
+<li>Stops the vehicle when: a front echo is inside the speed-scaled stop distance (never under 1 m), overspeed, ESP32 silent for 300 ms, operator touches pedal or brake, steering node unhealthy, or a sensor or wiring fault.</li>
+<li>Still works if: the ESP32, WiFi or camera has failed.</li>
+</ul>
+</li>
+<li><strong>L1b · steering node</strong><ul>
+<li>Applies the brake actuator when: the safety Nano asks, the safety Nano goes silent (pull-down), or the ESP32 goes silent mid-run.</li>
+<li>Stops steering and reports a fault when: the angle sensor fails or the wheel cannot follow the command.</li>
+</ul>
+</li>
+<li><strong>L2 · ESP32-CAM</strong><ul>
+<li>Stops the vehicle when: GPS is lost or poor, heading is invalid, it leaves the 5 m corridor or the geofence, the camera sees an obstacle, the route ends, or REMOTE STOP is pressed.</li>
+</ul>
+</li>
+</ul>
+<h3>ESP32-CAM pins (AI-Thinker)</h3>
+<ul>
+<li><strong>GPIO14</strong> → MPU6050 SDA · <code>Wire</code> (I2C port 0) at 400 kHz; the camera's SCCB bus uses port 1.</li>
+<li><strong>GPIO15</strong> → MPU6050 SCL · boot-strap pin; the GY-521's pull-ups hold it high, the normal-boot state.</li>
+<li><strong>GPIO13</strong> ← GPS TX · UART2 RX, 9600 baud.</li>
+<li><strong>GPIO2</strong> → GPS RX (optional) · UART2 TX for the 5 Hz setup; strap pin, unplug while USB-flashing.</li>
+<li><strong>GPIO1 (U0TXD)</strong> → D8 of both Nanos, each through its own 1 kΩ · link, 38400 8N1.</li>
+<li><strong>GPIO3 (U0RXD)</strong> ← safety Nano D9 through a 1 kΩ / 2 kΩ divider · 5 V → 3.33 V.</li>
+<li><strong>GPIO33</strong> → on-board red LED · status, active low.</li>
+<li><strong>GPIO4</strong> → flash LED · driven low; not usable for signals.</li>
+<li><strong>GPIO12</strong> · spare; strap pin, must be low at reset.</li>
+<li><strong>Not available:</strong> GPIO 0, 5, 18, 19, 21–23, 25–27, 32, 34–36, 39 (camera) and GPIO16 (PSRAM).</li>
+<li><strong>5V / GND</strong> · 5 V rail, with a 1000 µF electrolytic at the module.</li>
+<li>UART0 carries the Nano link: first flash over USB with both Nanos unplugged from GPIO1/GPIO3; every later flash over WiFi (OTA).</li>
+</ul>
+<h3>Safety Nano pins (Nano #1)</h3>
+<ul>
+<li><strong>D2 (INT0)</strong> ← motor Hall-A wire via 4.7 kΩ · passive tap at the controller's hall connector.</li>
+<li><strong>D3 (OC2B)</strong> → 470 Ω / 22 µF RC filter → relay NO · Timer2 PWM at 31.4 kHz.</li>
+<li><strong>D4 / D5</strong> → front HC-SR04 TRIG / ← ECHO · ECHO on pin-change interrupt, 10 kΩ pull-down.</li>
+<li><strong>D6 / D7</strong> → rear HC-SR04 TRIG / ← ECHO · same.</li>
+<li><strong>D8 / D9</strong> ← ESP32 GPIO1 / → ESP32 GPIO3 · AltSoftSerial RX / TX (fixed pins).</li>
+<li><strong>D10</strong> → steering node D2 · HIGH = release the brake actuator (plain digital output).</li>
+<li><strong>D11</strong> → relay module IN · off = operator's pedal.</li>
+<li><strong>D12</strong> → PC817 → controller brake wire · low-level brake; check your controller's label.</li>
+<li><strong>D13</strong> → LED · lit while the relay is engaged.</li>
+<li><strong>A0</strong> ← operator pedal signal (tap) · override detection; idle level learned at boot.</li>
+<li><strong>A1</strong> ← RC filter output · loopback for trim and wiring check.</li>
+<li><strong>A2</strong> ← PC817 on the controller key line (22 kΩ, 0.5 W) · LOW = key live; HIGH = a kill switch is open.</li>
+<li><strong>A3</strong> ← ARM toggle to GND · LOW = armed.</li>
+<li><strong>A4</strong> ← PC817 from the brake-light 12 V · LOW = operator braking.</li>
+<li><strong>A5</strong> → active buzzer · through an NPN if it draws over 20 mA.</li>
+<li><strong>A6</strong> ← steering node D4, 10 kΩ pull-down · HIGH = actuators healthy.</li>
+</ul>
+<h3>Steering node pins (Nano #2)</h3>
+<ul>
+<li><strong>D2</strong> ← safety Nano D10, 10 kΩ pull-down · LOW or floating = brake.</li>
+<li><strong>D3 / D11</strong> → BTS7960 #2 RPWM / LPWM · brake apply / release (Timer2).</li>
+<li><strong>D4</strong> → safety Nano A6 · STEER_OK.</li>
+<li><strong>D5 / D6</strong> → BTS7960 #1 RPWM / LPWM · steer right / left (Timer0).</li>
+<li><strong>D8</strong> ← ESP32 GPIO1 via 1 kΩ · AltSoftSerial RX; same frames the safety Nano hears.</li>
+<li><strong>D13</strong> → LED · steering active.</li>
+<li><strong>A0</strong> ← steering angle sensor · AS5600 analog output or a 10-turn pot on the column.</li>
+<li><strong>A1</strong> ← brake crank pot.</li>
+<li><strong>BTS7960 boards:</strong> R_EN and L_EN tied to 5 V; 10 kΩ pull-down on every PWM line; 12 V through a 15 A fuse.</li>
+</ul>
+<h3>Steering and brake mechanics</h3>
+<ul>
+<li><strong>Steering motor:</strong> used 12 V car wiper motor (worm-geared, high torque).</li>
+<li><strong>Drive:</strong> motor sprocket → bicycle chain → 1:2 sprocket on the steering column.</li>
+<li><strong>Slip clutch:</strong> the column sprocket is clamped between friction washers by a spring, set so the operator can overpower it at about twice normal steering effort.</li>
+<li><strong>Quick-release:</strong> a chain master link, removed for manual driving and route recording.</li>
+<li><strong>Angle sensor:</strong> AS5600 magnet on the column end, or a 10-turn pot driven by a small gear.</li>
+<li><strong>Brake actuator:</strong> second wiper motor turning a crank that pulls the rear brake cable or rod; pot on the crank.</li>
+<li><strong>Worm gears hold position unpowered:</strong> an applied brake stays applied.</li>
+<li><strong>Limitation:</strong> if kit power is lost with the brake released, it stays released. The controller is then off and the operator brakes.</li>
+</ul>
+<h3>Throttle, brake and kill wiring</h3>
+<ul>
+<li><strong>Throttle path:</strong> operator pedal signal → relay NC; Nano D3 → 470 Ω → relay NO; relay COM → controller throttle input.</li>
+<li><strong>Pedal tap:</strong> the pedal signal also goes to Nano A0.</li>
+<li><strong>RC filter:</strong> 22 µF from the 470 Ω output to the controller's throttle ground; that node also goes to Nano A1.</li>
+<li><strong>Kill path:</strong> controller key wire → mushroom E-stop (NC) → wireless relay (NC) → controller.</li>
+<li><strong>Kill sense:</strong> key line after both switches → 22 kΩ 0.5 W → PC817 LED → ground; the PC817 output pulls Nano A2 low while the key is live.</li>
+<li><strong>Controller brake line:</strong> Nano D12 → 1 kΩ → PC817 LED; PC817 C–E across the controller brake wire and ground.</li>
+<li><strong>Brake actuator request:</strong> Nano D10 → steering node D2 (10 kΩ pull-down at D2).</li>
+<li><strong>Steering health:</strong> steering node D4 → Nano A6 (10 kΩ pull-down at A6).</li>
+<li>A hall pedal idles near 0.8–1.0 V and tops out near 4.2 V. Controllers typically fault outside roughly 0.5–4.5 V and refuse to start with the pedal pressed. The Nano learns pedal idle at boot and never commands more than 2.2 V.</li>
+<li>31.4 kHz PWM through a 10 ms RC filter leaves sub-millivolt ripple. The A1 loopback corrects for the controller's input loading.</li>
+<li>Tie the Nano ground to the controller's throttle ground at one point. Cheap 48 V bucks are not isolated, so battery negative is already common.</li>
+<li>[Hook: Idea #3] A preferred MCU, motor-controller brand or sensor replaces its block one-for-one; the link protocol stays the same.</li>
+</ul>
+<h3>Power</h3>
+<ul>
+<li><strong>Electronics (5 V):</strong> XL7015 → 12 V → MP1584 → 5 V, 3 A, fused at 2 A on the 48 V side.<ul>
+<li>Peak load about 0.65 A: ESP32-CAM up to 0.3 A, relay 70 mA, GPS 45 mA, two Nanos and the rest under 0.15 A.</li>
+<li>The margin covers ESP32-CAM current spikes, which otherwise trip its brown-out reset.</li>
+</ul>
+</li>
+<li><strong>Actuators (12 V):</strong> the rickshaw's own 48 → 12 V converter (typically 10 A), through a 15 A fuse.<ul>
+<li>Wiper motors draw a few amps running and much more at stall.</li>
+<li>No 12 V converter on your rickshaw? Add a 48/60 V → 12 V 10 A unit (≈₹1,400).</li>
+</ul>
+</li>
+<li><strong>Tap point:</strong> after the main key switch, not through the kill switches, so the kit keeps logging and can hold the brake after a kill.</li>
+</ul>
+<h2 id="bom">Bill of materials</h2>
+<ul>
+<li><strong>Core kit:</strong> ≈₹2,450, inside the ₹2,500 cap (≈₹2,300 if you borrow the rickshaw's 48→12 V converter).</li>
+<li><strong>Autopilot add-ons:</strong> ≈₹6,300, required for self-steering and self-braking.</li>
+<li><strong>Total for full autopilot:</strong> ≈₹8,750.</li>
+<li>Prices are October 2026 listings from Indian hobby stores, before shipping; ≈ marks a typical price rather than a specific listing.</li>
+</ul>
+<h3>Core kit (sensing, throttle, safety)</h3>
+<ul>
+<li>ESP32-CAM (AI-Thinker, OV2640, 4 MB PSRAM) × 1 — ₹550</li>
+<li>ESP32-CAM-MB USB programmer × 1 — ≈₹120</li>
+<li>NEO-6M GPS (GY-GPS6MV2, backup battery + EEPROM) × 1 — ₹280</li>
+<li>Arduino Nano clone (ATmega328P, CH340) × 1 — ≈₹250</li>
+<li>E-stop, 22 mm mushroom, NC contacts, with box × 1 — ≈₹250</li>
+<li>HC-SR04 ultrasonic × 2 — ≈₹120</li>
+<li>MPU6050 (GY-521 breakout) × 1 — ≈₹120</li>
+<li>XL7015 buck, 5–80 V in, set to 12 V × 1 — ₹149</li>
+<li>MP1584 buck, 12 V → 5 V, 3 A × 1 — ₹79</li>
+<li>Relay module, 5 V, 1-channel SPDT × 1 — ≈₹50</li>
+<li>Passives: 3× PC817, 470 Ω, 22 µF, 1000 µF, 1 k/2 k, 4.7 k, 22 k 0.5 W, 10 k pull-downs, 100 nF — ≈₹70</li>
+<li>ARM toggle switch + active buzzer — ≈₹60</li>
+<li>ABS enclosure with cable glands — ≈₹150</li>
+<li>Wiring: fuse holders, connectors, perfboard, heat-shrink, Hall-tap lead — ≈₹200</li>
+<li><strong>Core kit total: ≈₹2,450</strong></li>
+</ul>
+<h3>Autopilot add-ons (required for self-steering)</h3>
+<ul>
+<li>Second Arduino Nano (steering node) × 1 — ≈₹250</li>
+<li>Used 12 V car wiper motor × 2 (steering + brake) — ≈₹1,400</li>
+<li>BTS7960 43 A motor driver × 2 — ≈₹800</li>
+<li>AS5600 angle sensor + magnet, or a 10-turn pot — ≈₹200</li>
+<li>Brake crank pot — ≈₹50</li>
+<li>Sprockets, bicycle chain, master link, slip-clutch washers and spring — ≈₹700</li>
+<li>Brackets: steel angle, bolts, local welding — ≈₹1,200</li>
+<li>Wireless kill relay, 12 V 1-channel with remote — ≈₹500</li>
+<li>NEO-M8N GPS, replacing the NEO-6M (strongly recommended) — ≈₹1,000</li>
+<li>15 A fuse, 2.5 mm² wire, terminals — ≈₹200</li>
+<li><strong>Add-ons total: ≈₹6,300</strong></li>
+</ul>
+<h3>Full system and notes</h3>
+<ul>
+<li><strong>Full system with a used rickshaw:</strong> ₹12,000–15,000 + ≈₹8,750 = ≈₹20,750–23,750.<ul>
+<li>Treat that rickshaw price as optimistic.</li>
+<li>New 48 V e-rickshaws list at about ₹0.9–1.6 lakh ex-showroom.</li>
+<li>A 48 V 60 Ah lithium pack alone is listed near ₹36,000.</li>
+<li>At ₹12–15K, expect a chassis with a dead or missing battery.</li>
+<li>Borrowing or renting a working rickshaw for the month is usually cheaper.</li>
+</ul>
+</li>
+<li><strong>Why two bucks instead of one 48→5 V module:</strong><ul>
+<li>Single-stage high-voltage modules either cost about ₹1,000 or are rated near 0.8 A at low output.</li>
+<li>XL7015 to 12 V, then MP1584 to 5 V, gives 3 A at 5 V for ₹228.</li>
+<li>It also tolerates a fully charged pack.</li>
+</ul>
+</li>
+</ul>
+<h3>Optional and idea-driven add-ons</h3>
+<ul>
+<li>48/60 V → 12 V 10 A converter — only if your rickshaw lacks one — ≈₹1,400</li>
+<li>JSN-SR04T waterproof ultrasonic × 2 — rain and dust; minimum range rises to about 20 cm — ≈₹600</li>
+<li>Third HC-SR04, front, angled 20° — wider coverage for people stepping in from the side — ≈₹60</li>
+<li>QMC5883L magnetometer — heading while parked, so no rolling start; needs calibration away from the motor — ≈₹150</li>
+<li>[Hook: Idea #2] 4G modem (A7670 class) — remote monitoring outside WiFi range — ≈₹700</li>
+<li>[Hook: Idea #4] Per-vehicle kit for a fleet — same BOM per rickshaw — ≈₹8,750 each</li>
+</ul>
+<h3>Sources</h3>
+<ul>
+<li><a href="https://robocraze.com/esp32-cam-camera-module-board-with-camera-module">Robocraze ESP32-CAM listing</a></li>
+<li><a href="https://m.indiamart.com/robotrox/gps-module.html">IndiaMART NEO-6M listing</a></li>
+<li><a href="https://probots.co.in/dc-to-dc-step-down-adjustable-output-buck-converter-module-input-10-90vdc-output-1-5-60vdc-6a-100w.html">Probots high-voltage buck page, with XL7015 and MP1584 prices</a></li>
+<li><a href="https://geekaybikes.com/products/dc-dc-convertor-10a-with-fuse">Geekay 48/60 V → 12 V 10 A converter</a></li>
+<li><a href="https://trucks.tractorjunction.com/en/mayuri-truck/e-rickshaw/price/idukki">TractorJunction Mayuri e-rickshaw price</a></li>
+<li><a href="https://trucks.tractorjunction.com/en/e-ashwa-truck/e-rickshaw/price/aurangabad">TractorJunction E-Ashwa price</a></li>
+<li><a href="https://www.indiamart.com/proddetail/48-v-e-rickshaw-lithium-ion-battery-2853710719573.html">IndiaMART 48 V 60 Ah lithium pack</a></li>
+</ul>
+<h2 id="firmware">Firmware design</h2>
+<ul>
+<li>Three sketches, delivered as separate files:<ul>
+<li><code>rickshaw_ecu_esp32cam.ino</code> — L2 planner (ESP32-CAM).</li>
+<li><code>rickshaw_nano_safety.ino</code> — L1 safety and throttle (Nano #1).</li>
+<li><code>rickshaw_steer_node.ino</code> — L1b steering and brake actuators (Nano #2).</li>
+</ul>
+</li>
+<li>All three compile cleanly:<ul>
+<li>ESP32: arduino-esp32 2.0.17, 960 KB of the 1.9 MB OTA partition, 70 KB RAM.</li>
+<li>Safety Nano: 14.6 KB flash, 653 B RAM.</li>
+<li>Steering node: 9.6 KB flash, 549 B RAM.</li>
+</ul>
+</li>
+<li>None has run on hardware yet; tests T0–T9 are the bring-up.</li>
+<li><strong>Autopilot switches:</strong><ul>
+<li>ESP32 <code>AUTOPILOT 1</code> → sends the steering angle in every frame.</li>
+<li>Safety Nano <code>AUTOPILOT 1</code> → brake-actuator request, steering health check, link loss becomes a braked stop.</li>
+<li>Steering node <code>STEERING_ENABLED 1</code> → closes the steering loop (0 = brake actuator only, for week 2).</li>
+</ul>
+</li>
+</ul>
+<h3>Libraries and versions</h3>
+<ul>
+<li><strong>ESP32-CAM core:</strong> arduino-esp32 2.0.17. The 3.x watchdog API is handled; fall back to 2.0.17 if 3.x aborts with an I2C driver conflict.</li>
+<li><strong>ESP32-CAM library:</strong> TinyGPSPlus (Mikal Hart) 1.0.3 or newer; checked with 1.1.0.</li>
+<li><strong>Bundled with the ESP32 core:</strong> esp_camera, WiFi, WebServer, ArduinoOTA, Preferences, Wire.</li>
+<li><strong>Both Nanos:</strong> Arduino AVR core 1.8.x and AltSoftSerial (Paul Stoffregen) 1.4.x.</li>
+<li><strong>Both Nanos' bootloader:</strong> Optiboot ("ATmega328P"), not "Old Bootloader", which can hang after a watchdog reset.</li>
+</ul>
+<h3>How the ESP32 code is organised</h3>
+<ul>
+<li><strong>Control task</strong> — core 1, priority 3, every 20 ms:<ol>
+<li>IMU read, pitch and yaw update, Kalman predict, dead reckoning.</li>
+<li>GPS parse; on each fix, Kalman update, heading and position correction.</li>
+<li>Nano frames in; Hall speed as a Kalman update.</li>
+<li>Web commands (record, remote STOP).</li>
+<li>Navigation: segment, cross-track error, steering angle.</li>
+<li>Decision: mode, then STOP / SLOW / GO.</li>
+<li>Link out at 20 Hz (with the steering angle), telemetry snapshot at 10 Hz, watchdog feed (1 s timeout).</li>
+</ol>
+</li>
+<li><strong>Vision task</strong> — core 0, priority 1: 160×120 greyscale grab, free-space scan, overlay, yields every frame.</li>
+<li><strong>Arduino loop</strong> — web server, OTA (only in MANUAL and stopped), status LED.</li>
+<li><strong>Web page</strong> at <code>http://192.168.4.1</code>: mode and stop reason, a big ◀ ▲ ▶ steering indicator, speeds, ranges, GPS, route progress, camera view with the detected free-space line, event log, route record buttons, REMOTE STOP.</li>
+<li><strong>No web control can start motion.</strong> Engagement needs the physical ARM switch.</li>
+</ul>
+<h3>How the steering node works</h3>
+<ul>
+<li>Listens to the same <code>$C</code> frames as the safety Nano and uses the 7th field, the steering angle.</li>
+<li>ESP32 not in AUTO (mode M): steering motor off; the operator can steer through the slip clutch.</li>
+<li>ESP32 in AUTO: 100 Hz angle loop on the commanded angle, slewed at 25°/s, clamped to ±30°.</li>
+<li>Stopped (STOP below 0.2 m/s): holds the current angle; no steering at a standstill.</li>
+<li>Brake actuator: two positions, released and applied, from the crank pot; applies at full power, releases at about 60 %.</li>
+<li>Faults pull STEER_OK low, and the safety Nano then stops the vehicle with the brake:<ul>
+<li>angle or brake sensor wire off (reading at a rail);</li>
+<li>steering error above 10° for 1.2 s (blocked, clutch slipping, or the operator overriding);</li>
+<li>brake not in position within 1.5 s;</li>
+<li>ESP32 silent mid-run.</li>
+</ul>
+</li>
+<li>Faults clear after 1 s of mode M frames with healthy sensors.</li>
+</ul>
+<h3>Link protocol</h3>
+<ul>
+<li><strong>ESP32 → both Nanos:</strong> <code>$C,&lt;seq&gt;,&lt;M|S|L|G&gt;,&lt;target cm/s&gt;,&lt;fused speed cm/s&gt;,&lt;brake 0/1&gt;,&lt;steer deci-deg, + = right&gt;*HH</code></li>
+<li><strong>Safety Nano → ESP32:</strong> <code>$N,&lt;seq&gt;,&lt;state&gt;,&lt;front cm&gt;,&lt;rear cm&gt;,&lt;speed cm/s&gt;,&lt;throttle mV&gt;,&lt;flags&gt;,&lt;fault&gt;*HH</code></li>
+<li>38400 baud 8N1, 20 Hz each way, NMEA-style XOR checksum; bad frames are counted and dropped.</li>
+<li>One ESP32 TX wire feeds both Nanos (each through its own 1 kΩ); only the safety Nano talks back.</li>
+<li>Commands: M = manual (relay off, steering off), S = STOP, L = SLOW, G = GO.</li>
+<li>Nano state: 0 manual, 1 auto, 2 hard stop, 3 fault.</li>
+<li>Flags: 0x01 kill switch · 0x02 ARM · 0x04 pedal override · 0x08 brake pedal · 0x10 hard stop · 0x20 link lost · 0x40 Hall OK · 0x80 relay on.</li>
+<li>Faults: 1 kill switch · 2 front ultrasonic dead · 3 throttle wiring · 4 pedal calibration · 5 Hall tap · 6 steering or brake actuator · 7 link lost in autopilot.</li>
+<li>Front distance −1 means sensor fault; the ESP32 treats it as blocked.</li>
+</ul>
+<h3>Build and flash</h3>
+<ol>
+<li>Arduino IDE: add the ESP32 board URL, install esp32 2.0.17, then TinyGPSPlus and AltSoftSerial from the Library Manager.</li>
+<li>Safety Nano: board "Arduino Nano", processor "ATmega328P". Upload with your foot off the pedal; Serial Monitor (115200) prints the learned pedal idle.</li>
+<li>Steering node: same board settings. Upload; Serial Monitor shows raw <code>steerAdc</code> and <code>brakeAdc</code> for calibration.</li>
+<li>ESP32-CAM: board "AI Thinker ESP32-CAM", PSRAM Enabled, partition "Minimal SPIFFS (1.9MB APP with OTA)", Core Debug Level None.</li>
+<li>Change <code>AP_PASS</code> and <code>OTA_PASS</code> before the first flash.</li>
+<li>Unplug both Nanos from GPIO1/GPIO3 and the GPS RX wire, then flash through the ESP32-CAM-MB base.</li>
+<li>Reconnect. Later updates go over WiFi (OTA port "ERK-001"), accepted only in MANUAL with the rickshaw stopped.</li>
+<li>Phone joins WiFi "ERICKSHAW-001" and opens <code>http://192.168.4.1</code>.</li>
+</ol>
+<h3>Key constants</h3>
+<ul>
+<li><strong>Speed:</strong> <code>V_GO</code> / <code>V_SLOW</code> = 1.67 / 0.83 m/s (6 / 3 km/h) · both boards.</li>
+<li><strong>Hard stop floor:</strong> <code>HARD_STOP_M</code> / <code>HARD_STOP_CM</code> = 1.0 m · both.</li>
+<li><strong>Braking:</strong> <code>A_BRAKE</code> = 1.0 m/s² · both · measure in T3.</li>
+<li><strong>Latency:</strong> <code>T_LAT</code> = 0.25 s (ESP32), 0.20 s (Nano) · measure in T3.</li>
+<li><strong>Ultrasonic SLOW zone:</strong> <code>US_SLOW_M</code> = 3.5 m · ESP32.</li>
+<li><strong>Camera zones:</strong> <code>CAM_SLOW_M</code> / <code>CAM_STOP_M</code> = 6.0 / 2.5 m · ESP32.</li>
+<li><strong>Camera geometry:</strong> <code>CAM_HEIGHT_M</code> / <code>CAM_PITCH_DEG</code> / <code>CAM_FY_PX</code> = 1.2 m / 12° / 140 px · calibrate in T0.</li>
+<li><strong>Speed PID:</strong> <code>KP</code> / <code>KI</code> / <code>KD</code> / <code>K_FF</code> = 0.60 / 0.25 / 0 / 0.50 V per m/s · safety Nano · tune in T2.</li>
+<li><strong>Throttle range:</strong> <code>V_START</code> / <code>V_MAX_AUTO</code> = 1.25 / 2.20 V · measure in T1.</li>
+<li><strong>Smoothness:</strong> <code>SLEW_UP</code> = 0.6 V/s.</li>
+<li><strong>Hall:</strong> <code>PULSES_PER_M</code> = 28 · calibrate in T0.</li>
+<li><strong>Route:</strong> <code>WP_ACCEPT_M</code> = 4 m; <code>K_STANLEY</code> = 0.8 (tune in T5); <code>MAX_STEER_DEG</code> = 30°.</li>
+<li><strong>Geofence:</strong> <code>CORRIDOR_MAX_M</code> = 5 m with AUTOPILOT (8 m without); <code>GEOFENCE_R_M</code> = 600 m.</li>
+<li><strong>GPS gates:</strong> <code>GPS_MAX_HDOP</code> / <code>GPS_MIN_SATS</code> = 2.5 / 6.</li>
+<li><strong>Steering calibration:</strong> <code>STEER_ADC_CENTER</code>, <code>STEER_DEG_PER_ADC</code>, <code>STEER_SIGN</code> · steering node · measure in T1b.</li>
+<li><strong>Steering loop:</strong> <code>KP_S</code> / <code>KI_S</code> = 14 / 6 PWM per degree; <code>PWM_MAX</code> = 200 (keeps the clutch overpowerable); <code>STEER_RATE_DPS</code> = 25°/s; <code>STEER_MAX_DEG</code> = 30°.</li>
+<li><strong>Steering fault:</strong> <code>TRACK_FAULT_DEG</code> / <code>TRACK_FAULT_MS</code> = 10° / 1.2 s.</li>
+<li><strong>Brake actuator:</strong> <code>BRAKE_ADC_RELEASED</code> / <code>BRAKE_ADC_APPLIED</code> = 250 / 750 (measure in T1b); <code>BRAKE_TIMEOUT_MS</code> = 1.5 s.</li>
+</ul>
+<h3>Where your ideas plug in</h3>
+<ul>
+<li>[Hook: Idea #1] Fusion in <code>imuStep()</code>, decision rules in <code>decide()</code>, longitudinal law in <code>pidStep()</code>, steering law in the steering node's <code>control()</code>.</li>
+<li>[Hook: Idea #2] Remote telemetry push in <code>publishTelemetry()</code>; extra Nano fields in <code>sendStatus()</code>.</li>
+<li>[Hook: Idea #3] Hardware swaps keep the <code>$C</code> / <code>$N</code> protocol, so only one side changes.</li>
+<li>[Hook: Idea #4] <code>VEHICLE_ID</code> is stamped on every telemetry snapshot and route file.</li>
+</ul>
+<h2 id="control">Control algorithms</h2>
+<ul>
+<li><strong>Speed:</strong> feedforward + PI on the safety Nano at 50 Hz, measured by the motor's Hall sensor.</li>
+<li><strong>Steering:</strong> cross-track error and a Stanley law on the ESP32 at 50 Hz give a steering angle; the steering node closes an angle loop on it at 100 Hz.</li>
+<li><strong>No MPC:</strong> both laws are a few multiplications per tick.</li>
+</ul>
+<h3>Speed PID (safety Nano)</h3>
+<ul>
+<li>Error: e = v_target − v_measured.</li>
+<li>Control law, in volts at the throttle input:</li>
+</ul>
+<div class="scroll"><pre><code>u(t) = [V_start + K_ff · v_target]  +  Kp · e(t)  +  Ki · ∫e dt  −  Kd · dv/dt
+        └──── feedforward ────┘
+</code></pre></div>
+<ul>
+<li>Output clamped to [V_IDLE, V_MAX_AUTO] ≈ [0.85, 2.2] V.</li>
+<li>Anti-windup: integrate only when the output is not saturated in the direction of the error; integral capped at ±0.6 V.</li>
+<li>Derivative acts on the measurement, so a setpoint step gives no kick. Kd starts at 0 because Hall speed is quantised.</li>
+<li>Dead-band jump: on start-up the output steps straight to V_START − 0.15 V instead of crawling through the zone where nothing moves.</li>
+<li>Slew limit: up 0.6 V/s, down 4 V/s. A STOP bypasses the slew and cuts to idle at once.</li>
+<li>Mapping to PWM, with a slow trim from the A1 loopback:</li>
+</ul>
+<div class="scroll"><pre><code>duty   = round( 255 · (u + u_trim) / Vcc )
+u_trim ← u_trim + 0.05 · (u − V_A1)
+</code></pre></div>
+<ul>
+<li>31.4 kHz PWM through 470 Ω / 22 µF (τ ≈ 10 ms) leaves sub-millivolt ripple. A mismatch above 0.35 V for 300 ms is a wiring fault.</li>
+</ul>
+<h3>Where your speed constraints live</h3>
+<ul>
+<li><strong>Max speed, enforced three times:</strong><ul>
+<li>ESP32 target never exceeds <code>V_GO</code> (6 km/h).</li>
+<li>Nano clamps any received target to <code>V_GO_MAX</code>.</li>
+<li>Nano never outputs above <code>V_MAX_AUTO</code> volts, and above 2.2 m/s it hard-stops.</li>
+</ul>
+</li>
+<li><strong>Smooth acceleration:</strong> <code>SLEW_UP</code> = 0.6 V/s, so idle to cruise takes about 1.5 s with no step.</li>
+<li><strong>Hard stop floor:</strong> 1 m, from your brief, inside a speed-scaled distance:</li>
+</ul>
+<div class="scroll"><pre><code>d_stop = max( 1.0 ,  v · T_lat  +  v² / (2 · a_brake)  +  0.5 )  m      (≈ 2.3 m at 6 km/h)
+</code></pre></div>
+<h3>Initial gains and where they come from</h3>
+<ul>
+<li>Model the rickshaw plus controller above V_START as first order:</li>
+</ul>
+<div class="scroll"><pre><code>v(s) / u(s) = K / (τ·s + 1)
+</code></pre></div>
+<ul>
+<li>Starting guesses: K ≈ 2 (m/s) per volt, τ ≈ 2.5 s (heavy vehicle, current-limited controller). Measure both in T2.</li>
+<li>Lambda (IMC) tuning with a 2 s closed-loop time constant λ:</li>
+</ul>
+<div class="scroll"><pre><code>K_ff = 1/K = 0.5       Kp = τ / (K·λ) = 0.6       Ki = Kp / τ = 0.25
+</code></pre></div>
+<ul>
+<li>Units: Kp and K_ff in V per m/s; Ki in V per m.</li>
+</ul>
+<h3>Cross-track error (ESP32)</h3>
+<ul>
+<li>Local frame from the route start, x east and y north, metres:</li>
+</ul>
+<div class="scroll"><pre><code>x = R · cos(φ0) · (λ − λ0)        y = R · (φ − φ0)        R = 6 371 000 m
+</code></pre></div>
+<ul>
+<li>Segment A → B, unit vector t = (B − A) / |B − A|, vehicle at P:</li>
+</ul>
+<div class="scroll"><pre><code>e = tx · (Py − Ay) − ty · (Px − Ax)      (e &gt; 0 : vehicle left of track)
+s = t · (P − A)                           (distance along the segment)
+</code></pre></div>
+<ul>
+<li>Advance to the next segment when s &gt; |AB| or |P − B| &lt; 4 m.</li>
+<li>e is low-pass filtered (α = 0.3) because NEO-6M fixes jitter by 2–5 m.</li>
+</ul>
+<h3>Steering command</h3>
+<ul>
+<li>Path bearing ψp = atan2(tx, ty); heading error ψe = wrap(ψp − ψ).</li>
+<li>Stanley law, positive = steer right:</li>
+</ul>
+<div class="scroll"><pre><code>δ = ψe + atan( k · e / (v + v_soft) )      k = 0.8,  v_soft = 0.5 m/s,  |δ| ≤ 30°
+</code></pre></div>
+<ul>
+<li>δ goes to the steering node in every frame, in tenths of a degree.</li>
+<li>The phone shows the same angle as a ◀ ▲ ▶ indicator for the operator to watch:<ul>
+<li>|δ| &lt; 6° → ▲; δ &gt; 6° → ▶; δ &lt; −6° → ◀; back to ▲ only below 3°.</li>
+</ul>
+</li>
+<li>SLOW is forced when |δ| &gt; 20° or the next segment turns more than 25° within 12 m.</li>
+<li>Geometry: wheelbase L ≈ 2.0 m, so curvature κ = tan δ / L; a 30° lock gives a turning radius of about 3.5 m.</li>
+<li>GPS antenna: mount it on the roof directly above the front wheel, because the Stanley law assumes the front-axle position.</li>
+<li>Limit: GPS-only lateral accuracy is 2–5 m, so plan routes with at least 4 m of clear space on each side of the path.</li>
+</ul>
+<h3>Steering angle loop (steering node)</h3>
+<ul>
+<li><strong>Measured angle:</strong> θ = (ADC − center) × degrees-per-count × sign, from the column sensor.</li>
+<li><strong>Target:</strong> θt moves toward δ at no more than 25°/s, clamped to ±30°.</li>
+<li><strong>Law:</strong> u = Kp·e + Ki·∫e dt, with e = θt − θ.<ul>
+<li>|u| clamped to 70–200 PWM counts (70 overcomes friction).</li>
+<li>No drive inside ±1° (dead band); integral capped at ±60 counts and reset when inactive.</li>
+</ul>
+</li>
+<li><strong>Driver authority:</strong> PWM capped at 200/255, so the slip clutch always lets the operator overpower it.</li>
+<li><strong>Standstill:</strong> holds the current angle instead of steering while stopped, which is slow and wears the clutch.</li>
+<li><strong>Tracking fault:</strong> error above 10° for 1.2 s → stop with brakes.</li>
+<li><strong>Next step for lateral accuracy:</strong> camera road-edge following or RTK GPS (upgrade path).</li>
+</ul>
+<h3>Tuning procedure on the real rickshaw</h3>
+<ol>
+<li>Calibrate first (T0): <code>PULSES_PER_M</code>, camera rows, IMU axis signs.</li>
+<li>Steering calibration (T1b, front wheel lifted): read <code>steerAdc</code> straight ahead, at full left and at full right; set <code>STEER_ADC_CENTER</code>, <code>STEER_DEG_PER_ADC</code> and <code>STEER_SIGN</code> (the reading must rise when steering right if <code>STEER_SIGN</code> = 1).</li>
+<li>Brake calibration (T1b): read <code>brakeAdc</code> fully released and firmly applied; set the two constants.</li>
+<li>Steering loop (T1b): step commands of ±10° with the wheel lifted. Raise <code>KP_S</code> until it overshoots, back off 30 %, then add <code>KI_S</code> until it settles within ±1° in under 1 s. Repeat on the ground at 3 km/h, where tyre scrub needs more torque.</li>
+<li>Find <code>V_START</code>: wheels lifted, the operator presses the pedal slowly; note the pedal voltage on the Nano's USB debug when the wheels start to turn.</li>
+<li>Find K and τ: on flat ground, the operator holds the pedal at two steady positions. Log pedal volts and Hall speed. K = Δv / ΔV; τ = time to reach 63 % of the change.</li>
+<li>Feedforward only: set <code>KP</code> = <code>KI</code> = 0 and <code>K_FF</code> = 1/K. Steady speed should land within ±30 % of the target.</li>
+<li>Add <code>KP</code>: raise it until a SLOW → GO step overshoots about 10 %, then back off by 30 %.</li>
+<li>Add <code>KI</code>: raise it until the steady error is under 0.1 m/s within 5 s, with no oscillation above 0.2 m/s.</li>
+<li>Load test with 2–3 passengers' worth of sandbags; the integral term should absorb the load.</li>
+<li>Set <code>V_MAX_AUTO</code> to the voltage that gives about 7 km/h on flat ground.</li>
+<li>Stanley gain: start <code>K_STANLEY</code> at 0.5 on a straight route at SLOW. Raise it until a 2 m offset is corrected within about 10 m without weaving, then check a 10 m-radius curve.</li>
+</ol>
+<h2 id="perception">Perception options</h2>
+<ul>
+<li><strong>Recommendation:</strong> ship the free-space contour detector (implemented); run TinyML as a side experiment.</li>
+<li>You gave no ML preference, so the choice follows the budget, the frame rate, and how each approach fails.</li>
+<li>Frame rates below are estimates for the ESP32-CAM; the web page shows the real number live.</li>
+<li><strong>Autopilot note:</strong> the camera only decides speed (SLOW / STOP); steering comes from GPS. Camera road-edge steering is the first upgrade after the month.</li>
+</ul>
+<h3>Option 1 · Free-space contour detector (no ML, implemented)</h3>
+<ul>
+<li><strong>How it works:</strong><ol>
+<li>Grab 160×120 greyscale (no JPEG decode).</li>
+<li>Learn the road from the 8 rows just ahead of the bumper: mean brightness and spread (MAD).</li>
+<li>Walk every 2nd column upward; 3 consecutive pixels that differ in brightness or have a strong edge mark an object's base.</li>
+<li>Per zone (left, centre corridor, right), take the 3rd-closest column, so at least 3 columns must agree.</li>
+<li>Convert that image row to metres with a flat-ground model:</li>
+</ol>
+</li>
+</ul>
+<div class="scroll"><pre><code>d = h / tan( θ_pitch + atan( (r − c_y) / f_y ) )      h = 1.2 m,  θ_pitch = 12°,  f_y ≈ 140 px
+</code></pre></div>
+<ul>
+<li><strong>Implementation effort:</strong> about 150 lines of C; no model, no training data, no extra memory.</li>
+<li><strong>Speed:</strong> the scan takes a few milliseconds; the camera limits it to an estimated 10–20 FPS.</li>
+<li><strong>Latency:</strong> roughly 50–100 ms per frame, plus a 3-frame confirmation before a camera-only STOP.</li>
+<li><strong>Range:</strong> about 1.7 m (bottom row) to 16 m (horizon cut-off) at the default mounting.</li>
+<li><strong>Indian traffic:</strong><ul>
+<li>Sees anything that contrasts with the road ahead: pedestrians, cows, cycles, autos, handcarts, parked vehicles.</li>
+<li>Cannot tell them apart; it only knows "not road".</li>
+</ul>
+</li>
+<li><strong>Failure modes:</strong><ul>
+<li>Hard tree shadows and painted speed breakers → false STOP (safe, but annoying).</li>
+<li>Grey animal on grey road, or dusk → may miss; ultrasonics and the operator cover this.</li>
+<li>Night or glare → confidence drops to 0 → SLOW.</li>
+<li>Objects closer than about 1.7 m are below the frame → ultrasonic territory.</li>
+</ul>
+</li>
+</ul>
+<h3>Option 2 · TinyML on the ESP32</h3>
+<ul>
+<li><strong>TinyYOLOv2:</strong> does not fit (C2).</li>
+<li><strong>What does fit:</strong><ul>
+<li>Edge Impulse FOMO: object centroids on a 96×96 grid, custom classes.</li>
+<li>TFLite Micro person detection: yes/no for "person in frame", 96×96 greyscale, about 250 KB.</li>
+</ul>
+</li>
+<li><strong>Implementation effort:</strong> high.<ul>
+<li>Collect and label Indian road footage (the IIIT-Hyderabad IDD dataset helps; check its licence).</li>
+<li>Train, quantise to int8, build with Espressif's optimised kernels, then fit the model, camera buffers and WiFi into 4 MB PSRAM.</li>
+</ul>
+</li>
+<li><strong>Speed:</strong> estimated 1–5 FPS for FOMO with optimised kernels; person detection from under half a second to several seconds per frame depending on the kernels.</li>
+<li><strong>Latency:</strong> 0.2–1 s or more. At 6 km/h, 1 s is 1.7 m travelled before a detection lands.</li>
+<li><strong>Indian traffic:</strong><ul>
+<li>Class-aware: can treat a cow, a person and a shadow differently.</li>
+<li>At 96×96, a person 10 m away is a few pixels; reliable mainly at 2–6 m for large objects.</li>
+<li>Needs your own data for autos, e-rickshaws, cattle and handcarts.</li>
+</ul>
+</li>
+</ul>
+<h3>Why Option 1 for the kit</h3>
+<ul>
+<li>Roughly 5–10× the frame rate, so faster reaction.</li>
+<li>Deterministic and debuggable: the free-space line is drawn on the camera view.</li>
+<li>Most failures are false stops, not misses.</li>
+<li>Fusion rule in the firmware:<ul>
+<li>Camera alone can SLOW.</li>
+<li>Camera STOP needs 3 consecutive close frames.</li>
+<li>Set <code>CAM_CAN_STOP_ALONE = false</code> to also require an ultrasonic echo under 3.5 m.</li>
+</ul>
+</li>
+<li>ML belongs on the Raspberry Pi upgrade, where a real detector runs at usable rates.</li>
+</ul>
+<h2 id="safety">Safety and testing plan</h2>
+<ul>
+<li>Ten tests, T0–T9, in order; each must pass before the next starts.</li>
+<li>Pass criteria are 10 out of 10 repetitions, not "usually works".</li>
+</ul>
+<h3>Ground rules for every test</h3>
+<ul>
+<li>Closed lot of at least 60 × 30 m, with a marshal at each entry.</li>
+<li>Recorded route with at least 4 m of clear space on each side of the path.</li>
+<li>Safety operator seated on every run: hands near (not on) the handlebar, foot over the brake; touches nothing unless intervening.</li>
+<li>Second person holds the wireless kill remote with line of sight, plus the phone with REMOTE STOP open.</li>
+<li>Lifted-wheel tests come before any ground test.</li>
+<li>Obstacles: a 1 m cardboard or foam box first, then a padded dummy. Never a person.</li>
+<li>Record every run: phone video plus the event log on the web page.</li>
+</ul>
+<h3>Test sequence</h3>
+<ol>
+<li><strong>T0 · Bench and calibration</strong><ul>
+<li>Safety Nano alone: kill switches, ARM, pedal and brake show on the USB debug; the relay clicks only when armed and the link is up.</li>
+<li><code>PULSES_PER_M</code>: drive steadily near 10 km/h for 30 s on a straight; scale it by Hall speed ÷ GPS speed from the page.</li>
+<li>Camera: markers at 2, 3, 5 and 8 m; adjust <code>CAM_PITCH_DEG</code> and <code>CAM_FY_PX</code> until the page reads within ±15 %.</li>
+<li>IMU axes: heading on the page must increase when turning right.</li>
+</ul>
+</li>
+<li><strong>T1 · Drive wheels lifted</strong><ul>
+<li>Measure <code>V_START</code>; throttle never exceeds <code>V_MAX_AUTO</code>.</li>
+<li>Relay handover: no jump in wheel speed when ARM engages.</li>
+<li>Pull the ESP32 TX wire: within 300 ms the throttle cuts, the buzzer sounds and the brake actuator applies.</li>
+</ul>
+</li>
+<li><strong>T1b · Actuators, front wheel lifted</strong><ul>
+<li>Calibrate the steering and brake readings (tuning steps 2–3).</li>
+<li>Steering follows ±10° and ±25° commands within ±2°.</li>
+<li>The operator can overpower the steering by hand through the slip clutch; holding the wheel faults within 1.5 s.</li>
+<li>Pull the steering-sensor wire: fault, brake applies.</li>
+<li>Pull the safety Nano's power: the brake applies (pull-down on the request line).</li>
+<li>The brake actuator applies in under 1 s and stops the lifted, spinning rear wheel.</li>
+</ul>
+</li>
+<li><strong>T2 · Straight line, 30 m, operator steering by the cue</strong><ul>
+<li>SLOW and GO speeds hold within ±0.2 m/s; tune the speed PID here.</li>
+<li>Speed never exceeds 6 km/h; a downhill overspeed above 7.9 km/h triggers a hard stop.</li>
+</ul>
+</li>
+<li><strong>T3 · Braking measurement</strong><ul>
+<li>At 6 km/h, press REMOTE STOP; tape-measure the stopping distance over 5 runs.</li>
+<li>Real deceleration: a_brake = v² / (2 (d − v·T_lat)); enter it as <code>A_BRAKE</code> in both sketches.</li>
+<li>Pass: stops within the computed d_stop (about 2.3 m at 6 km/h).</li>
+<li>If a_brake is below 0.5 m/s², fix the brake actuator before going on.</li>
+</ul>
+</li>
+<li><strong>T4 · Obstacle at 3 m, 2 m and 1 m</strong><ul>
+<li>3 m, static box, approach at 6 km/h: SLOW from 3.5 m, STOP with at least 0.5 m clearance.</li>
+<li>2 m, box slid into the path while rolling at 3 km/h: STOP with at least 0.3 m clearance.</li>
+<li>1 m, box pushed in while creeping: Nano hard stop, no contact.</li>
+<li>Repeat all three with the ESP32 unplugged mid-run: braked stop from the Nanos alone.</li>
+</ul>
+</li>
+<li><strong>T5 · Autopilot route</strong><ul>
+<li>T5a: 50 m straight at SLOW; cross-track error under 2 m.</li>
+<li>T5b: add a curve of radius 10 m or more; SLOW before the turn; error under 3 m.</li>
+<li>Full loop at 6 km/h, then repeat the T4 obstacles on the loop.</li>
+</ul>
+</li>
+<li><strong>T6 · Kill switches</strong><ul>
+<li>Mushroom E-stop at 6 km/h, then the wireless kill at 6 km/h.</li>
+<li>Controller off at once, brake actuator applies, stopping distance recorded.</li>
+<li>Reset needs the switch reset plus an ARM off-on cycle.</li>
+</ul>
+</li>
+<li><strong>T7 · Operator override in autopilot</strong><ul>
+<li>Tap the throttle pedal → MANUAL; tap the brake → MANUAL.</li>
+<li>Turn the handlebar against the motor → steering fault → braked stop.</li>
+</ul>
+</li>
+<li><strong>T8 · Geofence</strong><ul>
+<li>Temporarily set <code>CORRIDOR_MAX_M</code> = 2 m and <code>GEOFENCE_R_M</code> = 30 m, then run the route.</li>
+<li>Expect a FAULT and a braked stop when either is crossed; restore the values.</li>
+</ul>
+</li>
+<li><strong>T9 · Fault injection</strong><ul>
+<li>Unplug, one at a time: GPS, front ultrasonic, Hall tap, IMU, ESP32 TX wire, camera ribbon, steering sensor, brake pot, steering-node power.</li>
+<li>Each must produce the response listed below.</li>
+</ul>
+</li>
+</ol>
+<h3>How your safety requirements map to tests</h3>
+<ul>
+<li><strong>Complete autopilot:</strong> the T5 gate (5 clean loops) must pass before any demo.</li>
+<li><strong>Auto-brake under 1 m:</strong> absolute floor in both boards; checked by T4 at 1 m.</li>
+<li><strong>Speed cap:</strong> three layers in code; checked by T2.</li>
+<li><strong>Operator can always take over:</strong> pedal, brake, handlebar (slip clutch), ARM switch, mushroom E-stop, wireless kill and REMOTE STOP; checked by T6 and T7.</li>
+<li><strong>Watchdogs:</strong> ESP32 1 s task watchdog, both Nanos 250 ms hardware watchdog; checked by T1 and T9.</li>
+</ul>
+<h3>Failure modes and fail-safe responses</h3>
+<ul>
+<li><strong>GPS loss or HDOP above 2.5</strong> → STOP with brake hold within one 20 ms tick; resumes only after 3 s of good fixes.</li>
+<li><strong>GPS drift while self-steering</strong> → more than 5 m off the route is a FAULT; keep 4 m of clear space either side.</li>
+<li><strong>IMU drift</strong> → heading pulled to GPS course above 1 m/s; after 5 min uncorrected, heading is invalid → STOP.</li>
+<li><strong>IMU I2C failure</strong> → FAULT.</li>
+<li><strong>ESP32 crash or hang</strong> → 300 ms of silence is a fault on both Nanos: throttle cut, controller brake pulse, brake actuator applied, steering motor off; the ESP32 reboots after 1 s.</li>
+<li><strong>Safety Nano crash</strong> → relay falls back to the operator's pedal; the brake request line drops low, so the brake applies; 250 ms watchdog reset.</li>
+<li><strong>Steering node crash</strong> → STEER_OK drops low (pull-down) → braked stop; 250 ms watchdog reset.</li>
+<li><strong>Steering sensor wire off</strong> → reading at a rail → fault → braked stop.</li>
+<li><strong>Steering blocked, clutch slipping or operator overriding</strong> → error above 10° for 1.2 s → braked stop.</li>
+<li><strong>Brake actuator stuck or cable snapped</strong> → not in position within 1.5 s → fault; the controller brake line and the operator remain.</li>
+<li><strong>Kit loses power</strong> → relay falls back to the pedal; actuators stay where they are; the operator brakes.</li>
+<li><strong>Front ultrasonic dead</strong> (no echo pulse for 200 ms) → FAULT.</li>
+<li><strong>Ultrasonic misses</strong> (soft clothing, angled surfaces) → camera SLOW layer plus the operator; a known limit of HC-SR04.</li>
+<li><strong>Camera stalled over 0.5 s</strong> → FAULT, because <code>REQUIRE_CAMERA</code> is on.</li>
+<li><strong>Hall tap broken</strong> → FAULT after 1.5 s of throttle with no pulses.</li>
+<li><strong>Throttle wiring shorted or open</strong> → FAULT after a 300 ms mismatch on the loopback.</li>
+<li><strong>WiFi drops</strong> → driving is unaffected, but REMOTE STOP is unavailable; the wireless kill and the operator remain.</li>
+<li><strong>Controller has no brake input</strong> → the brake actuator does the braking; T3 confirms it.</li>
+</ul>
+<h2 id="upgrades">Upgrade path</h2>
+<ul>
+<li>Each step keeps the Nanos as the safety layer and the <code>$C</code> / <code>$N</code> protocol, so the vehicle side never changes.</li>
+<li>Costs are approximate; ≈ marks typical prices rather than a specific listing.</li>
+</ul>
+<h3>Step 1 · Raspberry Pi Zero 2 W + better camera (≈₹3,000–5,000 extra)</h3>
+<ul>
+<li><strong>Parts:</strong> Pi Zero 2 W (≈₹2,000), Pi camera module (≈₹600–2,500 depending on model), 32 GB card, 5 V 3 A buck.</li>
+<li><strong>New roles:</strong><ul>
+<li>Pi: perception and planning, ROS 2 nodes, logging (rosbag).</li>
+<li>ESP32: sensor I/O and telemetry bridge (or micro-ROS).</li>
+<li>Nanos: unchanged.</li>
+</ul>
+</li>
+<li><strong>Unlocks:</strong><ul>
+<li>Real object detectors (MobileNet-SSD class) at a few FPS, with class labels for people, cattle and vehicles.</li>
+<li>Road-edge or lane following for lateral control.</li>
+<li>Full ROS 2 tooling: RViz, bag replay, simulation.</li>
+</ul>
+</li>
+</ul>
+<h3>Step 2 · Low-cost 2D LiDAR (≈₹9,000–11,000 extra)</h3>
+<ul>
+<li><strong>Part:</strong> RPLidar A1M8 — 360°, up to 12 m, 5.5–10 Hz scans.</li>
+<li><strong>Caveat:</strong> it is a triangulation sensor rated for indoor use and outdoors out of direct sunlight. For open roads, budget for a time-of-flight LiDAR instead.</li>
+<li><strong>Unlocks:</strong><ul>
+<li>360° obstacle detection that does not depend on lighting or road contrast.</li>
+<li>SLAM (slam_toolbox) and map-based localisation in depots, campuses and narrow lanes where GPS is poor.</li>
+<li>Rear and side coverage for reversing and docking.</li>
+</ul>
+</li>
+<li><strong>Needs:</strong> Step 1 (the ESP32 cannot process the point cloud).</li>
+</ul>
+<h3>Step 3 · PID → MPC (≈₹6,000–15,000+ for compute)</h3>
+<ul>
+<li><strong>Compute:</strong> Raspberry Pi 4/5 or a Jetson-class board; the Zero 2 W is marginal.</li>
+<li><strong>Approach:</strong> linear MPC on the kinematic bicycle model (acados or CasADi) at 10–20 Hz.</li>
+<li><strong>Unlocks:</strong> speed, acceleration, jerk and steering-rate limits handled together; smoother cornering under load.</li>
+<li><strong>Worth it only after:</strong> lane-level localisation (RTK GPS or camera edge-following) exists; the steering actuator is already fitted. Before that, PID + Stanley is the right tool.</li>
+</ul>
+<h3>Step 4 · Better positioning</h3>
+<ul>
+<li><strong>NEO-M8N (≈₹1,000):</strong> multi-constellation, fewer urban dropouts; drop-in on the same UART (already in the autopilot BOM).</li>
+<li><strong>RTK GNSS (u-blox F9P class, ≈₹20,000+ with base station access):</strong> centimetre-level fixes, enabling lane-level routes.</li>
+</ul>
+<h3>Step 5 · Fleet and remote monitoring</h3>
+<ul>
+<li>[Hook: Idea #2] [Hook: Idea #4]</li>
+<li><strong>Per vehicle:</strong> 4G modem (≈₹700) publishing the existing telemetry snapshot over MQTT.</li>
+<li><strong>Server side:</strong> fleet map, stop reasons, battery state, geofence alerts, trip logs.</li>
+<li><strong>Already in place:</strong> <code>VEHICLE_ID</code> on every message; routes exported as JSON; staged OTA updates.</li>
+<li><strong>Fleet analytics:</strong> routes shared across vehicles, hotspot maps of where stops happen, utilisation per rickshaw.</li>
+</ul>
+<h3>Sources</h3>
+<ul>
+<li><a href="https://sg.element14.com/dfrobot/dfr0315/dev-kit-360-deg-laser-scanner/dp/3517894">element14 RPLidar A1M8 listing</a></li>
+<li><a href="https://uk.robotshop.com/products/rplidar-a1m8-360-degree-laser-scanner-development-kit">RobotShop UK RPLidar A1M8 listing</a></li>
+</ul>
+<h2 id="pitch">Hackathon pitch</h2>
+<ul>
+<li><strong>One line:</strong> an ₹8,750 retrofit that turns an ordinary e-rickshaw into a self-driving shuttle on a fixed route. It steers, brakes and stops for obstacles on its own, and stays safe even when its main computer crashes.</li>
+</ul>
+<h3>The problem</h3>
+<ul>
+<li>E-rickshaws carry a huge share of India's last-mile trips.</li>
+<li>Almost none have any driver assistance: no collision braking, no speed limiting, no record of where things went wrong.</li>
+<li>Commercial autonomy stacks cost lakhs; a rickshaw costs about ₹1 lakh new.</li>
+</ul>
+<h3>Our solution</h3>
+<ul>
+<li>A bolt-on kit: ₹2,450 of sensing and safety electronics plus ₹6,300 of steering and braking hardware.</li>
+<li>Built from parts sold in any Indian hobby store and auto-parts market: an ESP32-CAM, two Arduino Nanos, GPS, a motion sensor, ultrasonic sensors and two car wiper motors.</li>
+<li>Fully open-source firmware.</li>
+<li>Taps the rickshaw's existing throttle, brake and motor-sensor wiring; the steering and brake motors bolt on with a chain and a crank.</li>
+</ul>
+<h3>What it does</h3>
+<ul>
+<li>Drives a route it learned from one manual lap: steers, accelerates and brakes by itself.</li>
+<li>Brakes for obstacles at a distance that grows with speed, never less than 1 m.</li>
+<li>Holds a safe speed (6 km/h) and slows for turns.</li>
+<li>Live phone dashboard: speed, obstacles, camera view, steering, and why it stopped.</li>
+</ul>
+<h3>What makes it different</h3>
+<ul>
+<li><strong>Four independent safety layers:</strong> planner, safety controller, steering controller and hardwired kill switches. Unplug the main computer mid-run and it still brakes to a stop.</li>
+<li><strong>The human always wins:</strong> pedal, brake, handlebar or kill switch, and control returns instantly.</li>
+<li><strong>Free speed sensor:</strong> reads the motor's own Hall sensors instead of buying one.</li>
+<li><strong>Car wiper motors as actuators:</strong> cheap, strong, and they hold position without power.</li>
+<li>[Hook: your ideas #1–4 go here as the headline differentiators]</li>
+</ul>
+<h3>Expected impact</h3>
+<ul>
+<li><strong>Cost:</strong> self-driving on fixed routes for under 10 % of the vehicle's price.</li>
+<li><strong>Scale:</strong> retrofit, not replace; works on rickshaws already on the road, and every kit is fleet-ready from day one.</li>
+<li><strong>Where first:</strong> campuses, hospitals, depots, gated townships and tourist sites with fixed routes.</li>
+</ul>
+<h3>Live demo</h3>
+<ol>
+<li>The rickshaw drives a recorded loop on its own; the safety operator's hands stay off.</li>
+<li>A box is placed on the route: it slows, stops, waits, and continues once the box is removed.</li>
+<li>We unplug the main computer mid-run: it still brakes to a stop.</li>
+<li>The operator taps the pedal: control hands back instantly.</li>
+</ol>
+<footer>
+<p>Closed-course prototype. Every run needs a seated safety operator and a second person holding the wireless kill switch.</p>
+</footer>
+</main>
+</body>
+</html>
